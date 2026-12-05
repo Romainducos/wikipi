@@ -4,6 +4,8 @@ import { useForm } from "react-hook-form"
 import { useDocumentationsContext } from "../../hooks/useDocumentationsContext"
 import { useProjectsContext } from "../../hooks/useProjectsContext"
 import { focusAfterOpen } from '../../focusAfterOpen'
+import { useAuth } from '../../hooks/useAuth'
+import { isAdminRole } from '../../roles'
 
 const DocumentCreationModal = () => {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -17,6 +19,15 @@ const DocumentCreationModal = () => {
 
   const { createDocumentation } = useDocumentationsContext()
   const { projects, loading: projectsLoading } = useProjectsContext()
+  const { user: authUser } = useAuth()
+
+  // Même règle que le serveur : admin partout, sinon (dans un groupe) les
+  // projets de son groupe et ceux qu'il a créés
+  const creatableProjects = projects.filter((p) => {
+    const me = authUser?.user
+    if (isAdminRole(me?.role)) return true
+    return me?.group_id != null && (p.group_id === me.group_id || p.created_by === me.id)
+  })
 
   // Ouverture via ?nouvelleDoc=<id du projet>
   useEffect(() => {
@@ -86,7 +97,7 @@ const DocumentCreationModal = () => {
               {projectsLoading ? (
                 <option disabled>Chargement des projets...</option>
               ) : (
-                projects.map((projet) => (
+                creatableProjects.map((projet) => (
                   <option key={projet.id} value={projet.id}>
                     {projet.title}
                   </option>

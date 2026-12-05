@@ -32,9 +32,12 @@ Branche : `fix/bugs` (suite du commit `e7a8d2a`)
 11. **`baseURL` en dur** (`api.js`, `Home.jsx`, `LoginForm.jsx`, `RegisterForm.jsx`) : passer par `import.meta.env.VITE_API_URL` et utiliser `api` partout.
 12. **Console.log résiduels** : supprimer ceux qui affichent des données (`Home.jsx`, `LoginForm.jsx`, `projectController.js`).
 
-## Question ouverte
+## Règle décidée : qui peut créer / éditer
 
-- Autoriser n'importe qui à créer une doc dans un projet public : voulu ou à restreindre ?
+- Créer ou éditer une documentation n'est possible que si l'utilisateur fait partie d'un groupe, et seulement sur les docs de **son** groupe.
+- Exception : les admins, le super admin et les modos peuvent éditer n'importe quelle doc, pour la modération du contenu publié. Les modos gardent ce droit car ils valident déjà toutes les propositions, et la suppression depuis la page Modération en dépend (`canDeleteDocumentation` s'appuie sur `canEditDocumentation`). Les abus restent visibles via `last_modified_by` dans l'onglet Activité.
+- Piste pour plus tard : un historique des versions (`documentation_versions`) pour pouvoir annuler une modification directe.
+- À appliquer dans `server/lib/access.js` (règles centralisées) et à refléter côté frontend (boutons masqués / désactivés).
 
 ## Vérification
 

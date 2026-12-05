@@ -1,6 +1,7 @@
 import { pool } from "../lib/db.js";
 import {
   visibleProjectsCondition,
+  canCreateDocumentation,
   canEditDocumentation,
   canDeleteDocumentation,
 } from "../lib/access.js";
@@ -86,13 +87,20 @@ export const createDocumentation = async (req, res) => {
   const { title, excerpt, content } = req.body;
 
   try {
-    // Tout utilisateur qui voit le projet peut y ajouter une documentation
     const project = await findVisibleProject(req.user, req.params.projectId);
 
     if (!project) {
       return res.status(404).json({
         success: false,
         error: "Projet non trouvé ou accès refusé",
+      });
+    }
+
+    // Il faut faire partie du groupe du projet (sauf admin)
+    if (!canCreateDocumentation(req.user, project)) {
+      return res.status(403).json({
+        success: false,
+        error: "Seuls les membres du groupe du projet peuvent y ajouter une documentation",
       });
     }
 

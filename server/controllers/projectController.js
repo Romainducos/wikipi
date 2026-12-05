@@ -1,5 +1,9 @@
 import { pool } from "../lib/db.js";
-import { visibleProjectsCondition, canManageProject } from "../lib/access.js";
+import {
+  visibleProjectsCondition,
+  canManageProject,
+  canCreateDocumentation,
+} from "../lib/access.js";
 
 // Projet visible par l'utilisateur, ou undefined
 const findVisibleProject = async (user, projectId) => {
@@ -17,7 +21,10 @@ const findVisibleProject = async (user, projectId) => {
 
 const withPermissions = (user, project) => ({
   ...project,
-  permissions: { canManage: canManageProject(user, project) },
+  permissions: {
+    canManage: canManageProject(user, project),
+    canCreateDocumentation: canCreateDocumentation(user, project),
+  },
 });
 
 // Groupe à associer au projet selon sa visibilité, ou erreur si l'utilisateur

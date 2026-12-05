@@ -34,13 +34,35 @@ export const canManageProject = (user, project) =>
   project.created_by === user.id ||
   isGroupOwnerOf(user, project.group_id);
 
-// Modifier directement une documentation : auteur, modo, admin, owner du
-// groupe du projet. `documentation.project_group_id` = groupe du projet.
+// Membre du groupe auquel appartient le projet
+const isMemberOfProjectGroup = (user, projectGroupId) =>
+  user.group_id != null &&
+  projectGroupId != null &&
+  projectGroupId === user.group_id;
+
+// Créateur du projet, à condition d'être dans un groupe : couvre les projets
+// publics / privés, qui n'ont pas de groupe
+const isCreatorInGroup = (user, projectCreatorId) =>
+  user.group_id != null && projectCreatorId === user.id;
+
+// Créer une documentation : admin partout, sinon membre du groupe du projet
+// ou créateur du projet (s'il est dans un groupe)
+export const canCreateDocumentation = (user, project) =>
+  isAdmin(user) ||
+  isMemberOfProjectGroup(user, project.group_id) ||
+  isCreatorInGroup(user, project.created_by);
+
+// Modifier directement une documentation : admin et modo (modération), sinon
+// créateur du projet (dans un groupe), ou membre du groupe du projet en tant
+// qu'auteur ou owner du groupe.
+// `documentation.project_group_id` / `project_created_by` = infos du projet.
 export const canEditDocumentation = (user, documentation) =>
   isAdmin(user) ||
   isModerator(user) ||
-  documentation.created_by === user.id ||
-  isGroupOwnerOf(user, documentation.project_group_id);
+  isCreatorInGroup(user, documentation.project_created_by) ||
+  (isMemberOfProjectGroup(user, documentation.project_group_id) &&
+    (documentation.created_by === user.id ||
+      isGroupOwnerOf(user, documentation.project_group_id)));
 
 // Supprimer une documentation : ceux qui peuvent la modifier + qui gère le projet
 export const canDeleteDocumentation = (user, documentation, project) =>
@@ -56,13 +78,19 @@ export const reviewableProposalsCondition = (user, docAlias = "d", projectAlias 
   if (isAdmin(user) || isModerator(user)) {
     return { sql: "1 = 1", params: [] };
   }
+  if (user.group_id == null) {
+    return { sql: "1 = 0", params: [] };
+  }
   if (user.group_role === "owner") {
     return {
-      sql: `(${docAlias}.created_by = ? OR ${projectAlias}.group_id = ?)`,
-      params: [user.id, user.group_id],
+      sql: `(${projectAlias}.group_id = ? OR ${projectAlias}.created_by = ?)`,
+      params: [user.group_id, user.id],
     };
   }
-  return { sql: `${docAlias}.created_by = ?`, params: [user.id] };
+  return {
+    sql: `((${docAlias}.created_by = ? AND ${projectAlias}.group_id = ?) OR ${projectAlias}.created_by = ?)`,
+    params: [user.id, user.group_id, user.id],
+  };
 };
 
 // Gérer un groupe (modifier, inviter, retirer des membres) : owner ou admin

@@ -85,9 +85,11 @@ const ProjectOverview = ({ project, onProjectChanged }) => {
 
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-2xl font-semibold">Documentations</h2>
-        <button type="button" className="btn btn-primary btn-sm" onClick={handleNewDoc}>
-          Nouvelle documentation
-        </button>
+        {project.permissions?.canCreateDocumentation && (
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleNewDoc}>
+            Nouvelle documentation
+          </button>
+        )}
       </div>
 
       {docsLoading ? (
