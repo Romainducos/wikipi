@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test",
     "start": "node --watch --env-file=.env index.js",
     "migrate": "node --env-file=.env db/migrate.js",
     "set-superadmin": "node --env-file=.env db/set-superadmin.js"
