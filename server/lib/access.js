@@ -96,3 +96,39 @@ export const reviewableProposalsCondition = (user, docAlias = "d", projectAlias 
 // Gérer un groupe (modifier, inviter, retirer des membres) : owner ou admin
 export const canManageGroup = (user, groupId) =>
   isAdmin(user) || (user.group_role === "owner" && user.group_id === groupId);
+
+// --- Messagerie de groupe ---
+// Être membre d'un groupe = même test que pour le groupe d'un projet.
+
+// Durée pendant laquelle l'auteur peut modifier son message
+const MESSAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+// Lire le fil d'un groupe : membres du groupe, plus admins et modos
+// (modération, c'est affiché en haut du fil)
+export const canReadGroupMessages = (user, groupId) =>
+  isAdmin(user) ||
+  isModerator(user) ||
+  isMemberOfProjectGroup(user, groupId);
+
+// Écrire dans le fil : membres du groupe uniquement. Un admin ou un modo
+// hors du groupe lit mais n'écrit pas.
+export const canPostGroupMessage = (user, groupId) =>
+  isMemberOfProjectGroup(user, groupId);
+
+// Modifier un message : son auteur, s'il est toujours dans le groupe, tant que
+// le message n'est pas supprimé et a été envoyé il y a moins de 15 min.
+// `message` = ligne de group_messages ; `now` passé en paramètre pour les tests.
+export const canEditGroupMessage = (user, message, now = new Date()) =>
+  message.deleted_at == null &&
+  message.author_id === user.id &&
+  isMemberOfProjectGroup(user, message.group_id) &&
+  now.getTime() - new Date(message.created_at).getTime() < MESSAGE_EDIT_WINDOW_MS;
+
+// Supprimer un message (suppression logique) : auteur toujours dans le groupe,
+// owner du groupe, modos, admins. Un message déjà supprimé ne l'est pas deux fois.
+export const canDeleteGroupMessage = (user, message) =>
+  message.deleted_at == null &&
+  (isAdmin(user) ||
+    isModerator(user) ||
+    isGroupOwnerOf(user, message.group_id) ||
+    (message.author_id === user.id && isMemberOfProjectGroup(user, message.group_id)));
