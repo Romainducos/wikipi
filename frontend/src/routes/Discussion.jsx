@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { NavLink } from "react-router-dom"
 import AppLayout from "../components/Layout/AppLayout"
 import GroupChat from "../components/Groups/GroupChat"
+import ChatSidePanel from "../components/Groups/ChatSidePanel"
 import { useAuthProtection } from "../hooks/useAuthProtection"
 import { api } from "../api"
 import { subscribe, GROUPS_CHANGED } from "../events"
@@ -11,6 +12,8 @@ const Discussion = () => {
   useAuthProtection()
   const [group, setGroup] = useState(undefined) // undefined = chargement, null = pas de groupe
   const [error, setError] = useState(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const panelDialogRef = useRef(null)
 
   useEffect(() => {
     const load = () => {
@@ -44,9 +47,41 @@ const Discussion = () => {
         )}
 
         {group && (
-          <div className="flex-1 min-h-0">
-            <GroupChat key={group.id} groupId={group.id} title={group.name} variant="page" />
-          </div>
+          <>
+            <div className="flex-1 min-h-0 flex">
+              <div className="flex-1 min-w-0 min-h-0">
+                <GroupChat
+                  key={group.id}
+                  groupId={group.id}
+                  title={group.name}
+                  variant="page"
+                  onMessagesChanged={() => setRefreshKey((key) => key + 1)}
+                  onOpenPanel={() => panelDialogRef.current?.showModal()}
+                />
+              </div>
+              <ChatSidePanel
+                groupId={group.id}
+                refreshKey={refreshKey}
+                className="hidden xl:flex w-80 border-l border-base-300"
+              />
+            </div>
+            <dialog ref={panelDialogRef} className="modal">
+              <div className="modal-box w-[min(90vw,380px)] h-[min(80vh,720px)] p-0 flex flex-col">
+                <div className="flex items-center justify-between border-b border-base-300 px-3 py-2">
+                  <h3 className="font-bold">Fichiers & liens</h3>
+                  <form method="dialog">
+                    <button type="submit" className="btn btn-sm btn-ghost btn-circle" aria-label="Fermer">
+                      ×
+                    </button>
+                  </form>
+                </div>
+                <ChatSidePanel groupId={group.id} refreshKey={refreshKey} className="flex-1" />
+              </div>
+              <form method="dialog" className="modal-backdrop">
+                <button aria-label="Fermer">Fermer</button>
+              </form>
+            </dialog>
+          </>
         )}
       </main>
     </AppLayout>

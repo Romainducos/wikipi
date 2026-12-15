@@ -219,23 +219,68 @@ export const listMessages = async (groupId, { before } = {}) => {
   return response.data
 }
 
-export const postMessage = async (groupId, body) => {
+export const postMessage = async (groupId, body, files = []) => {
   if (USE_MOCK) {
     const message = {
       id: nextMessageId++,
       group_id: groupId,
       author: { id: 1, name: "RomainDucos", avatar_url: null },
-      body,
+      body: body || "",
       created_at: new Date().toISOString(),
       edited_at: null,
       deleted: false,
       can_delete: true,
+      attachments: files.map((file, index) => ({
+        id: nextMessageId * 100 + index,
+        name: file.name,
+        mime: file.type,
+        size: file.size,
+        kind: file.type.startsWith("image/") ? "image" : "file",
+      })),
     }
     mockMessages.push(message)
     return { message: copyMessage(message, groupId) }
   }
 
-  const response = await api.post(`/api/groups/${groupId}/messages`, { body })
+  let payload
+  const config = undefined
+  if (files.length > 0) {
+    payload = new FormData()
+    if (body) payload.append("body", body)
+    files.forEach((file) => payload.append("files", file))
+  } else {
+    payload = { body }
+  }
+
+  const response = await api.post(`/api/groups/${groupId}/messages`, payload, files.length > 0 ? {
+    headers: { "Content-Type": "multipart/form-data" },
+  } : config)
+  return response.data
+}
+
+export const listFiles = async (groupId, { before } = {}) => {
+  if (USE_MOCK) return { files: [], has_more: false }
+
+  const response = await api.get(`/api/groups/${groupId}/files`, {
+    params: before == null ? { limit: 50 } : { before, limit: 50 },
+  })
+  return response.data
+}
+
+export const listLinks = async (groupId) => {
+  if (USE_MOCK) return { links: [] }
+
+  const response = await api.get(`/api/groups/${groupId}/links`, {
+    params: { limit: 100 },
+  })
+  return response.data
+}
+
+export const downloadAttachment = async (groupId, attachmentId) => {
+  const response = await api.get(
+    `/api/groups/${groupId}/attachments/${attachmentId}`,
+    { responseType: "blob" }
+  )
   return response.data
 }
 

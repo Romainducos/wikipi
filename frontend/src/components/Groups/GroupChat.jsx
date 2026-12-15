@@ -15,9 +15,14 @@ import {
   postMessage,
   updateMessage,
 } from "../../api/groupMessages"
+import ChatAttachment from "./ChatAttachment"
+import linkify from "./linkify"
 
 const EDIT_WINDOW_MS = 15 * 60 * 1000
 const MAX_MESSAGE_LENGTH = 2000
+const MAX_FILES = 5
+const MAX_FILE_SIZE = 10 * 1024 * 1024
+const ACCEPTED_FILES = ".jpg,.jpeg,.png,.webp,.pdf,.docx,.xlsx,.pptx,.txt,.md,image/jpeg,image/png,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/markdown"
 
 const formatTime = (date) =>
   new Date(date).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
@@ -31,7 +36,7 @@ const upsertMessage = (messages, message) => {
 // title : titre affiché en haut du fil (nom du groupe sur la page Discussion)
 // variant : "card" (carte dans une page) ou "page" (occupe toute la hauteur
 // de son parent : messages qui défilent, saisie collée en bas)
-const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
+const GroupChat = ({ groupId, title = "Discussion", variant = "card", onMessagesChanged, onOpenPanel }) => {
   const isPage = variant === "page"
   const { user: authUser } = useAuth()
   // Liste des messages : elle défile, la zone de saisie reste visible en dessous
@@ -50,6 +55,9 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
   const [isSocketConnected, setIsSocketConnected] = useState(false)
   const [isVisible, setIsVisible] = useState(document.visibilityState === "visible")
   const [isGroupLeft, setIsGroupLeft] = useState(false)
+  const [selectedFiles, setSelectedFiles] = useState([])
+  const [draggingFiles, setDraggingFiles] = useState(false)
+  const fileInputRef = useRef(null)
 
   const loadLatest = useCallback(async () => {
     try {
@@ -99,6 +107,7 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
     const unsubscribeNew = subscribeToRealtimeEvent(REALTIME_EVENTS.MESSAGE_NEW, (message) => {
       if (Number(message.group_id) !== Number(groupId)) return
       setMessages((existing) => upsertMessage(existing, message))
+      onMessagesChanged?.()
     })
     const unsubscribeUpdated = subscribeToRealtimeEvent(REALTIME_EVENTS.MESSAGE_UPDATED, (message) => {
       if (Number(message.group_id) !== Number(groupId)) return
@@ -113,6 +122,7 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
           ? { ...item, body: "", deleted: true, can_delete: false }
           : item
       ))
+      onMessagesChanged?.()
     })
     const unsubscribeLeft = subscribeToRealtimeEvent(REALTIME_EVENTS.GROUP_LEFT, (event) => {
       if (Number(event.group_id) !== Number(groupId)) return
@@ -129,7 +139,7 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
       unsubscribeDeleted()
       unsubscribeLeft()
     }
-  }, [groupId])
+  }, [groupId, onMessagesChanged])
 
   const lastReadMessageId = messages.at(-1)?.id
 
@@ -138,6 +148,27 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
   }, [lastReadMessageId])
+
+  // Une image qui finit de charger agrandit son message après le défilement :
+  // si on était en bas du fil, on y reste ; si on était remonté lire, on ne bouge pas.
+  const stickToBottom = useRef(true)
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return undefined
+    const onScroll = () => {
+      stickToBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 120
+    }
+    // « load » ne remonte pas jusqu'à la liste : on l'écoute en phase de capture
+    const onMediaLoad = () => {
+      if (stickToBottom.current) list.scrollTop = list.scrollHeight
+    }
+    list.addEventListener("scroll", onScroll)
+    list.addEventListener("load", onMediaLoad, true)
+    return () => {
+      list.removeEventListener("scroll", onScroll)
+      list.removeEventListener("load", onMediaLoad, true)
+    }
+  }, [loading])
 
   useEffect(() => {
     if (!lastReadMessageId || loading || isGroupLeft || !isVisible) return
@@ -174,17 +205,53 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
     }
   }
 
+  const addFiles = (incomingFiles) => {
+    const incoming = Array.from(incomingFiles || [])
+    if (incoming.length === 0) return
+
+    setError(null)
+    setSelectedFiles((existing) => {
+      const combined = [...existing, ...incoming]
+      if (combined.length > MAX_FILES) {
+        setError(`Vous pouvez joindre au maximum ${MAX_FILES} fichiers par message.`)
+        return combined.slice(0, MAX_FILES)
+      }
+      const oversized = combined.find((file) => file.size > MAX_FILE_SIZE)
+      if (oversized) {
+        setError(`« ${oversized.name} » dépasse la limite de 10 Mo.`)
+        return combined.filter((file) => file.size <= MAX_FILE_SIZE)
+      }
+      return combined
+    })
+  }
+
+  const removeSelectedFile = (index) => {
+    setSelectedFiles((existing) => existing.filter((_, itemIndex) => itemIndex !== index))
+  }
+
   const submitMessage = async (event) => {
     event.preventDefault()
     const body = draft.trim()
-    if (!body || body.length > MAX_MESSAGE_LENGTH || busy) return
+    if ((!body && selectedFiles.length === 0) || body.length > MAX_MESSAGE_LENGTH || busy) return
+    if (selectedFiles.length > MAX_FILES) {
+      setError(`Vous pouvez joindre au maximum ${MAX_FILES} fichiers par message.`)
+      return
+    }
+    const oversized = selectedFiles.find((file) => file.size > MAX_FILE_SIZE)
+    if (oversized) {
+      setError(`« ${oversized.name} » dépasse la limite de 10 Mo.`)
+      return
+    }
 
     setBusy(true)
     setError(null)
     try {
-      const { message } = await postMessage(groupId, body)
+      const { message } = await postMessage(groupId, body, selectedFiles)
       setMessages((existing) => upsertMessage(existing, message))
       setDraft("")
+      setSelectedFiles([])
+      if (fileInputRef.current) fileInputRef.current.value = ""
+      onMessagesChanged?.()
     } catch (err) {
       setError(err.response?.data?.message || "Erreur lors de l'envoi du message")
     } finally {
@@ -216,6 +283,7 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
     try {
       const result = await deleteMessage(groupId, message.id)
       setMessages((existing) => existing.map((item) => item.id === message.id ? result.message : item))
+      onMessagesChanged?.()
     } catch (err) {
       setError(err.response?.data?.message || "Erreur lors de la suppression du message")
     } finally {
@@ -233,11 +301,18 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
   return (
     <section className={isPage ? "flex flex-col h-full min-h-0 bg-base-100" : "card bg-base-100 border border-base-300"}>
       <div className={isPage ? "flex flex-col gap-3 h-full min-h-0 px-4 py-3 lg:px-6" : "card-body gap-4"}>
-        <header className={isPage ? "border-b border-base-300 pb-3" : ""}>
-          <h2 className={isPage ? "text-xl font-bold" : "card-title"}>{title}</h2>
-          <p className="text-xs text-base-content/60">
-            Les modérateurs et administrateurs peuvent lire cette discussion.
-          </p>
+        <header className={isPage ? "flex items-start justify-between gap-3 border-b border-base-300 pb-3" : "flex items-start justify-between gap-3"}>
+          <div>
+            <h2 className={isPage ? "text-xl font-bold" : "card-title"}>{title}</h2>
+            <p className="text-xs text-base-content/60">
+              Les modérateurs et administrateurs peuvent lire cette discussion.
+            </p>
+          </div>
+          {onOpenPanel && (
+            <button type="button" className="btn btn-sm btn-ghost xl:hidden" onClick={onOpenPanel}>
+              Fichiers & liens
+            </button>
+          )}
         </header>
         {error && <div role="alert" className="alert alert-error alert-soft">{error}</div>}
         {isGroupLeft ? (
@@ -256,7 +331,24 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
             ref={listRef}
             className={`flex flex-col gap-3 overflow-y-auto pr-1 ${isPage ? "flex-1 min-h-0" : "max-h-[60vh]"}`}
             aria-live="polite"
+            onDragOver={(event) => {
+              event.preventDefault()
+              setDraggingFiles(true)
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setDraggingFiles(false)
+            }}
+            onDrop={(event) => {
+              event.preventDefault()
+              setDraggingFiles(false)
+              addFiles(event.dataTransfer.files)
+            }}
           >
+            {draggingFiles && (
+              <div className="sticky top-0 z-10 rounded-lg border border-dashed border-primary bg-base-100/90 p-3 text-center text-sm">
+                Déposer les fichiers ici
+              </div>
+            )}
             {messages.map((message) => {
               const isOwnMessage = currentUserId != null && message.author?.id === currentUserId
               const messageAge = Date.now() - new Date(message.created_at).getTime()
@@ -280,9 +372,31 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
                       <span className="text-xs opacity-60">modifié</span>
                     )}
                   </div>
-                  <div className="chat-bubble whitespace-pre-wrap break-words">
-                    {message.deleted ? "Message supprimé" : message.body}
-                  </div>
+                  {!message.deleted && (
+                    // Une seule bulle : la grille de daisyUI (« chat ») n'a qu'une case
+                    // pour la bulle, deux bulles s'y superposeraient
+                    <div className="chat-bubble flex flex-col gap-2 max-w-[min(36rem,85%)]">
+                      {message.body && (
+                        <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                          {linkify(message.body)}
+                        </div>
+                      )}
+                      {message.attachments?.length > 0 && (
+                        <div className="flex flex-col gap-2">
+                          {message.attachments.map((attachment) => (
+                            <ChatAttachment
+                              key={attachment.id}
+                              groupId={groupId}
+                              attachment={attachment}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {message.deleted && (
+                    <div className="chat-bubble">Message supprimé</div>
+                  )}
                   {(message.can_delete || canEdit) && !message.deleted && (
                     <div className="chat-footer flex gap-1">
                       {canEdit && (
@@ -337,6 +451,35 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
         )}
 
         <form className="flex flex-col gap-2" onSubmit={submitMessage}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept={ACCEPTED_FILES}
+            className="hidden"
+            onChange={(event) => {
+              addFiles(event.target.files)
+              event.target.value = ""
+            }}
+            aria-label="Ajouter des pièces jointes"
+          />
+          {selectedFiles.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {selectedFiles.map((file, index) => (
+                <span key={`${file.name}-${file.size}-${index}`} className="badge badge-lg gap-2 max-w-64">
+                  <span className="truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs btn-circle"
+                    onClick={() => removeSelectedFile(index)}
+                    aria-label={`Retirer ${file.name}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <textarea
             className="textarea w-full"
             value={draft}
@@ -347,10 +490,27 @@ const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
             rows={3}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className={`text-sm ${draft.length >= 1800 ? "text-warning" : "text-base-content/60"}`}>
-              {draft.length >= 1800 ? `${draft.length}/2000 caractères` : "Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne"}
-            </span>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={!draft.trim() || draft.length > MAX_MESSAGE_LENGTH || busy}>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost btn-circle"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={busy || selectedFiles.length >= MAX_FILES}
+                aria-label="Ajouter des pièces jointes"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m21.44 11.05-8.49 8.49a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 1 1 5.66 5.66l-9.2 9.19a2 2 0 1 1-2.83-2.83l8.49-8.48" />
+                </svg>
+              </button>
+              <span className={`text-sm ${draft.length >= 1800 ? "text-warning" : "text-base-content/60"}`}>
+                {draft.length >= 1800 ? `${draft.length}/2000 caractères` : "Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne"}
+              </span>
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              disabled={(!draft.trim() && selectedFiles.length === 0) || draft.length > MAX_MESSAGE_LENGTH || busy}
+            >
               Envoyer
             </button>
           </div>
