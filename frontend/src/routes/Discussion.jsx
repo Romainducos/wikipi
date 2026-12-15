@@ -28,22 +28,26 @@ const Discussion = () => {
 
   return (
     <AppLayout>
-      <main className="p-6 m-6 mt-26 flex flex-col gap-6 max-w-3xl">
-        <h1 className="text-4xl font-bold">Discussion</h1>
-
-        {error && <div role="alert" className="alert alert-error alert-soft">{error}</div>}
-        {group === undefined && !error && <span className="loading loading-spinner loading-lg"></span>}
+      {/* Toute la hauteur sous la barre du haut (82 px) : la conversation remplit l'écran */}
+      <main className="pt-[82px] h-screen flex flex-col">
+        {error && <div role="alert" className="alert alert-error alert-soft m-6">{error}</div>}
+        {group === undefined && !error && <span className="loading loading-spinner loading-lg m-6"></span>}
 
         {group === null && (
-          <div className="card bg-base-100 border border-base-300">
+          <div className="card bg-base-100 border border-base-300 m-6 max-w-xl">
             <div className="card-body gap-4">
+              <h1 className="card-title">Discussion</h1>
               <p>La discussion est réservée aux membres d'un groupe. Vous ne faites partie d'aucun groupe.</p>
               <NavLink to="/group" className="btn btn-primary self-start">Créer ou rejoindre un groupe</NavLink>
             </div>
           </div>
         )}
 
-        {group && <GroupChat key={group.id} groupId={group.id} title={group.name} />}
+        {group && (
+          <div className="flex-1 min-h-0">
+            <GroupChat key={group.id} groupId={group.id} title={group.name} variant="page" />
+          </div>
+        )}
       </main>
     </AppLayout>
   )

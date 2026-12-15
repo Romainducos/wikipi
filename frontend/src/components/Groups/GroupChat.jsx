@@ -28,8 +28,11 @@ const upsertMessage = (messages, message) => {
   return [...byId.values()].sort((a, b) => a.id - b.id)
 }
 
-// title : titre de la carte (nom du groupe sur la page Discussion)
-const GroupChat = ({ groupId, title = "Discussion" }) => {
+// title : titre affiché en haut du fil (nom du groupe sur la page Discussion)
+// variant : "card" (carte dans une page) ou "page" (occupe toute la hauteur
+// de son parent : messages qui défilent, saisie collée en bas)
+const GroupChat = ({ groupId, title = "Discussion", variant = "card" }) => {
+  const isPage = variant === "page"
   const { user: authUser } = useAuth()
   // Liste des messages : elle défile, la zone de saisie reste visible en dessous
   const listRef = useRef(null)
@@ -228,12 +231,14 @@ const GroupChat = ({ groupId, title = "Discussion" }) => {
   }
 
   return (
-    <section className="card bg-base-100 border border-base-300">
-      <div className="card-body gap-4">
-        <h2 className="card-title">{title}</h2>
-        <p className="text-xs text-base-content/60">
-          Les modérateurs et administrateurs peuvent lire cette discussion.
-        </p>
+    <section className={isPage ? "flex flex-col h-full min-h-0 bg-base-100" : "card bg-base-100 border border-base-300"}>
+      <div className={isPage ? "flex flex-col gap-3 h-full min-h-0 px-4 py-3 lg:px-6" : "card-body gap-4"}>
+        <header className={isPage ? "border-b border-base-300 pb-3" : ""}>
+          <h2 className={isPage ? "text-xl font-bold" : "card-title"}>{title}</h2>
+          <p className="text-xs text-base-content/60">
+            Les modérateurs et administrateurs peuvent lire cette discussion.
+          </p>
+        </header>
         {error && <div role="alert" className="alert alert-error alert-soft">{error}</div>}
         {isGroupLeft ? (
           <p>Vous ne faites plus partie de ce groupe</p>
@@ -247,7 +252,11 @@ const GroupChat = ({ groupId, title = "Discussion" }) => {
         {loading ? (
           <span className="loading loading-spinner loading-md self-center" aria-label="Chargement des messages" />
         ) : (
-          <div ref={listRef} className="flex flex-col gap-3 overflow-y-auto max-h-[60vh] pr-1" aria-live="polite">
+          <div
+            ref={listRef}
+            className={`flex flex-col gap-3 overflow-y-auto pr-1 ${isPage ? "flex-1 min-h-0" : "max-h-[60vh]"}`}
+            aria-live="polite"
+          >
             {messages.map((message) => {
               const isOwnMessage = currentUserId != null && message.author?.id === currentUserId
               const messageAge = Date.now() - new Date(message.created_at).getTime()
