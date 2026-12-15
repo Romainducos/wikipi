@@ -16,7 +16,7 @@ import {
   validateProfileUpdate,
   validatePasswordChange,
 } from "../validators/userValidators.js";
-import { uploadAvatar } from "../middleware/uploadAvatar.js";
+import { uploadAvatar, avatarLimiter } from "../middleware/uploadAvatar.js";
 
 const router = express.Router();
 
@@ -27,7 +27,7 @@ router.param("id", validateIdParam);
 router.get("/me", getMe);
 router.put("/me", validateProfileUpdate, updateMe);
 router.put("/me/password", validatePasswordChange, updatePassword);
-router.post("/me/avatar", uploadAvatar, updateAvatar);
+router.post("/me/avatar", avatarLimiter, uploadAvatar, updateAvatar);
 router.delete("/me/avatar", deleteAvatar);
 
 // Administration

@@ -8,7 +8,7 @@ import proposalRoutes from "./routes/proposalRoutes.js";
 import groupRoutes from "./routes/groupRoutes.js";
 import moderatorRequestRoutes from "./routes/moderatorRequestRoutes.js";
 import moderationRoutes from "./routes/moderationRoutes.js";
-import { UPLOADS_DIR } from "./lib/uploads.js";
+import { serveUploads } from "./lib/uploads.js";
 import { frontendUrls } from "./lib/frontendUrls.js";
 
 const requiredEnv = [
@@ -33,7 +33,7 @@ app.use((req, res, next) => {
   req.body ??= {};
   next();
 });
-app.use("/uploads", express.static(UPLOADS_DIR));
+app.use("/uploads", serveUploads);
 app.use("/auth", authRouter);
 app.use("/api/projects", projectRouter);
 app.use("/api/documentations", documentationRoutes);
