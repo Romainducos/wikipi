@@ -1,6 +1,6 @@
 import { api } from "../api"
 
-export const USE_MOCK = true
+export const USE_MOCK = false
 
 const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
 
