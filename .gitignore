@@ -27,3 +27,6 @@ dist-ssr
 
 # Fichiers envoyés par les utilisateurs (avatars...)
 server/uploads/
+
+# Fichiers privés des discussions de groupe (jamais servis en statique)
+server/storage/

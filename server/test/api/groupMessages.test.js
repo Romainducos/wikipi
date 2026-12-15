@@ -59,6 +59,7 @@ describe("API des messages de groupe", () => {
       "edited_at",
       "deleted",
       "can_delete",
+      "attachments",
     ]);
     assert.equal(created.group_id, 1);
     assert.deepEqual(created.author, { id: ids.member, name: "member", avatar_url: null });
