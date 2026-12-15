@@ -1,15 +1,4 @@
-import express from "express";
-import cors from "cors";
-import authRouter from "./routes/authRoutes.js";
-import projectRouter from "./routes/projectRoutes.js";
-import documentationRoutes from "./routes/documentationRoutes.js";
-import userRoutes from "./routes/userRoutes.js";
-import proposalRoutes from "./routes/proposalRoutes.js";
-import groupRoutes from "./routes/groupRoutes.js";
-import moderatorRequestRoutes from "./routes/moderatorRequestRoutes.js";
-import moderationRoutes from "./routes/moderationRoutes.js";
-import { serveUploads } from "./lib/uploads.js";
-import { frontendUrls } from "./lib/frontendUrls.js";
+import app from "./app.js";
 
 const requiredEnv = [
   "PORT",
@@ -24,24 +13,6 @@ if (missingEnv.length > 0) {
   console.error("Variables d'environnement manquantes:", missingEnv.join(", "));
   process.exit(1);
 }
-
-const app = express();
-app.use(cors({ origin: frontendUrls }));
-app.use(express.json());
-// Express 5 laisse req.body undefined sans corps de requête : on garantit un objet
-app.use((req, res, next) => {
-  req.body ??= {};
-  next();
-});
-app.use("/uploads", serveUploads);
-app.use("/auth", authRouter);
-app.use("/api/projects", projectRouter);
-app.use("/api/documentations", documentationRoutes);
-app.use("/api/users", userRoutes);
-app.use("/api/proposals", proposalRoutes);
-app.use("/api/groups", groupRoutes);
-app.use("/api/moderator-requests", moderatorRequestRoutes);
-app.use("/api/moderation", moderationRoutes);
 
 app.listen(process.env.PORT, () => {
   console.log("Server is running");
