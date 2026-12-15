@@ -13,6 +13,10 @@ import {
   canReviewProposal,
   reviewableProposalsCondition,
   canManageGroup,
+  canReadGroupMessages,
+  canPostGroupMessage,
+  canEditGroupMessage,
+  canDeleteGroupMessage,
 } from "./access.js";
 
 // --- Utilisateurs types (même forme que req.user après verifyToken) ---
@@ -178,6 +182,129 @@ describe("canManageGroup", () => {
   it("owner de ce groupe et admins", () => {
     verifierMatrice((u) => canManageGroup(u, 1), ["superadmin", "admin", "owner"]);
     verifierMatrice((u) => canManageGroup(u, 2), ["superadmin", "admin", "ownerAutreGroupe"]);
+  });
+});
+
+// --- Messagerie de groupe ---
+
+// Message type du groupe 1, tel que lu dans group_messages
+const maintenant = new Date("2026-12-15T16:30:00.000Z");
+const ilYa = (minutes) => new Date(maintenant.getTime() - minutes * 60 * 1000);
+const message = (author_id, { group_id = 1, created_at = ilYa(5), deleted_at = null } = {}) => ({
+  id: 42,
+  group_id,
+  author_id,
+  created_at,
+  deleted_at,
+});
+
+// Auteur d'un message du groupe 1 qui a quitté le groupe depuis
+const exMembre = user(9, "member");
+
+describe("canReadGroupMessages", () => {
+  it("groupe 1 : ses membres, modos et admins", () => {
+    verifierMatrice((u) => canReadGroupMessages(u, 1), ["superadmin", "admin", "modo", "owner", "membre"]);
+  });
+
+  it("groupe 2 : ses membres, modos et admins", () => {
+    verifierMatrice(
+      (u) => canReadGroupMessages(u, 2),
+      ["superadmin", "admin", "modo", "autreGroupe", "ownerAutreGroupe"]
+    );
+  });
+
+  it("auteur qui a quitté le groupe : il ne lit plus", () => {
+    assert.equal(canReadGroupMessages(exMembre, 1), false);
+  });
+});
+
+describe("canPostGroupMessage", () => {
+  it("membres du groupe uniquement, pas les admins ni les modos", () => {
+    verifierMatrice((u) => canPostGroupMessage(u, 1), ["owner", "membre"]);
+    verifierMatrice((u) => canPostGroupMessage(u, 2), ["autreGroupe", "ownerAutreGroupe"]);
+  });
+
+  it("auteur qui a quitté le groupe : il n'écrit plus", () => {
+    assert.equal(canPostGroupMessage(exMembre, 1), false);
+  });
+});
+
+describe("canEditGroupMessage", () => {
+  it("message récent du membre : son auteur seulement", () => {
+    verifierMatrice((u) => canEditGroupMessage(u, message(membre.id), maintenant), ["membre"]);
+  });
+
+  it("message récent de l'owner : l'owner seulement (pas les admins ni les modos)", () => {
+    verifierMatrice((u) => canEditGroupMessage(u, message(owner.id), maintenant), ["owner"]);
+  });
+
+  it("message de plus de 15 min : personne", () => {
+    verifierMatrice((u) => canEditGroupMessage(u, message(membre.id, { created_at: ilYa(16) }), maintenant), []);
+  });
+
+  it("limite des 15 min : 14 min 59 s oui, 15 min non", () => {
+    const presque = new Date(maintenant.getTime() - (15 * 60 - 1) * 1000);
+    assert.equal(canEditGroupMessage(membre, message(membre.id, { created_at: presque }), maintenant), true);
+    assert.equal(canEditGroupMessage(membre, message(membre.id, { created_at: ilYa(15) }), maintenant), false);
+  });
+
+  it("created_at en chaîne ISO (format JSON) : même résultat", () => {
+    const m = message(membre.id, { created_at: ilYa(5).toISOString() });
+    assert.equal(canEditGroupMessage(membre, m, maintenant), true);
+  });
+
+  it("message déjà supprimé : personne", () => {
+    verifierMatrice(
+      (u) => canEditGroupMessage(u, message(membre.id, { deleted_at: ilYa(1) }), maintenant),
+      []
+    );
+  });
+
+  it("auteur qui a quitté le groupe : il ne modifie plus", () => {
+    assert.equal(canEditGroupMessage(exMembre, message(exMembre.id), maintenant), false);
+  });
+
+  it("message d'un compte supprimé (author_id NULL) : personne", () => {
+    verifierMatrice((u) => canEditGroupMessage(u, message(null), maintenant), []);
+  });
+});
+
+describe("canDeleteGroupMessage", () => {
+  it("message du membre : auteur, owner du groupe, modos, admins", () => {
+    verifierMatrice(
+      (u) => canDeleteGroupMessage(u, message(membre.id)),
+      ["superadmin", "admin", "modo", "owner", "membre"]
+    );
+  });
+
+  it("message de l'owner : un simple membre ne le supprime pas", () => {
+    verifierMatrice(
+      (u) => canDeleteGroupMessage(u, message(owner.id)),
+      ["superadmin", "admin", "modo", "owner"]
+    );
+  });
+
+  it("message du groupe 2 : l'owner du groupe 1 n'y touche pas", () => {
+    verifierMatrice(
+      (u) => canDeleteGroupMessage(u, message(autreGroupe.id, { group_id: 2 })),
+      ["superadmin", "admin", "modo", "autreGroupe", "ownerAutreGroupe"]
+    );
+  });
+
+  it("pas de limite de temps pour supprimer", () => {
+    assert.equal(canDeleteGroupMessage(membre, message(membre.id, { created_at: ilYa(60 * 24) })), true);
+  });
+
+  it("message déjà supprimé : personne", () => {
+    verifierMatrice((u) => canDeleteGroupMessage(u, message(membre.id, { deleted_at: ilYa(1) })), []);
+  });
+
+  it("auteur qui a quitté le groupe : il ne supprime plus", () => {
+    assert.equal(canDeleteGroupMessage(exMembre, message(exMembre.id)), false);
+  });
+
+  it("message d'un compte supprimé : owner du groupe, modos, admins", () => {
+    verifierMatrice((u) => canDeleteGroupMessage(u, message(null)), ["superadmin", "admin", "modo", "owner"]);
   });
 });
 
