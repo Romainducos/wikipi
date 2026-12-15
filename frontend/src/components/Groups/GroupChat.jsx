@@ -28,8 +28,11 @@ const upsertMessage = (messages, message) => {
   return [...byId.values()].sort((a, b) => a.id - b.id)
 }
 
-const GroupChat = ({ groupId }) => {
+// title : titre de la carte (nom du groupe sur la page Discussion)
+const GroupChat = ({ groupId, title = "Discussion" }) => {
   const { user: authUser } = useAuth()
+  // Liste des messages : elle défile, la zone de saisie reste visible en dessous
+  const listRef = useRef(null)
   const currentUserId = authUser?.user?.id
   const leftGroupRef = useRef(false)
   const lastMarkedReadId = useRef(null)
@@ -127,6 +130,12 @@ const GroupChat = ({ groupId }) => {
 
   const lastReadMessageId = messages.at(-1)?.id
 
+  // Nouveau message en bas (envoyé ou reçu) : on descend jusqu'à lui.
+  // Charger les messages précédents ne change pas le dernier id, donc ne fait pas sauter la liste.
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+  }, [lastReadMessageId])
+
   useEffect(() => {
     if (!lastReadMessageId || loading || isGroupLeft || !isVisible) return
     if (Number(lastMarkedReadId.current) === Number(lastReadMessageId)) return
@@ -221,7 +230,7 @@ const GroupChat = ({ groupId }) => {
   return (
     <section className="card bg-base-100 border border-base-300">
       <div className="card-body gap-4">
-        <h2 className="card-title">Discussion</h2>
+        <h2 className="card-title">{title}</h2>
         <p className="text-xs text-base-content/60">
           Les modérateurs et administrateurs peuvent lire cette discussion.
         </p>
@@ -238,7 +247,7 @@ const GroupChat = ({ groupId }) => {
         {loading ? (
           <span className="loading loading-spinner loading-md self-center" aria-label="Chargement des messages" />
         ) : (
-          <div className="flex flex-col gap-3" aria-live="polite">
+          <div ref={listRef} className="flex flex-col gap-3 overflow-y-auto max-h-[60vh] pr-1" aria-live="polite">
             {messages.map((message) => {
               const isOwnMessage = currentUserId != null && message.author?.id === currentUserId
               const messageAge = Date.now() - new Date(message.created_at).getTime()

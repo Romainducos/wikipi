@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react"
 import { NavLink } from "react-router-dom"
 import AppLayout from "../components/Layout/AppLayout"
 import GroupForm from "../components/Groups/GroupForm"
-import GroupChat from "../components/Groups/GroupChat"
 import ConfirmDialog from "../components/Shared/ConfirmDialog"
 import { useAuthProtection } from "../hooks/useAuthProtection"
 import { useAuth } from "../hooks/useAuth"
@@ -384,7 +383,11 @@ const Group = () => {
                   )}
                 </Card>
 
-                <GroupChat groupId={group.id} />
+                {/* La discussion a sa propre page, ouverte aussi depuis l'onglet de la barre du haut */}
+                <Card title="Discussion">
+                  <p className="text-sm text-base-content/70">Échangez avec les membres du groupe.</p>
+                  <NavLink to="/discussion" className="btn btn-primary self-start">Ouvrir la discussion</NavLink>
+                </Card>
               </>
             )}
           </>

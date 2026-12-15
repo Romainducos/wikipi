@@ -9,7 +9,7 @@ import { isAdminRole, isModeratorOrAdminRole, ROLE_LABELS } from '../../roles'
 import { getUnreadCount } from '../../api/groupMessages'
 import { disconnectRealtime, REALTIME_EVENTS, subscribeToRealtimeEvent } from '../../realtime'
 
-// Compteurs de la navbar : propositions à relire et invitations reçues
+// Compteurs de la navbar : propositions à relire, invitations reçues et messages non lus
 const useNotificationCounts = (enabled, currentUserId) => {
   const [counts, setCounts] = useState({ proposals: 0, invitations: 0, unread: 0 })
   const { pathname } = useLocation()
@@ -49,7 +49,8 @@ const Navbar = () => {
   const { user: authUser, logout } = useAuth()
   const { proposals: proposalsCount, invitations: invitationsCount, unread: unreadCount } =
     useNotificationCounts(!!authUser, authUser?.user?.id)
-  const totalCount = proposalsCount + invitationsCount + unreadCount
+  // Les non lus ont leur propre badge sur l'onglet Discussion, pas sur l'avatar
+  const totalCount = proposalsCount + invitationsCount
   const handleLogout = () => {
     disconnectRealtime()
     logout()
@@ -69,7 +70,23 @@ const Navbar = () => {
           </NavLink>
         </div>
       </div>
-      <div className="flex items-center"> {/* Right side of the navbar (user avatar with dropdown menu) */}
+      <div className="flex items-center gap-4"> {/* Right side of the navbar (Discussion tab, user avatar with dropdown menu) */}
+        {authUser && (
+          <NavLink
+            to="/discussion"
+            className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'} indicator`}
+          >
+            {unreadCount > 0 && (
+              <span className="indicator-item badge badge-primary badge-sm" aria-label={`${unreadCount} message(s) non lu(s)`}>
+                {unreadCount}
+              </span>
+            )}
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 10h8M8 14h5m-9 6 3-3h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2" />
+            </svg>
+            <span className="hidden sm:inline">Discussion</span>
+          </NavLink>
+        )}
         <div className="dropdown dropdown-end indicator">
           {totalCount > 0 && (
             <span className="indicator-item badge badge-primary badge-sm" aria-label={`${totalCount} notification(s)`}>
@@ -99,7 +116,6 @@ const Navbar = () => {
               <NavLink to="/group">
                 {authUser?.user.group_name ? `Groupe ${authUser.user.group_name}` : 'Mon groupe'}
                 {invitationsCount > 0 && <span className="badge badge-primary badge-sm">{invitationsCount}</span>}
-                {unreadCount > 0 && <span className="badge badge-primary badge-sm">{unreadCount}</span>}
               </NavLink>
             </li>
             <li>

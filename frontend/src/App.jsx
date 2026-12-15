@@ -8,6 +8,7 @@ import Settings from './routes/Settings'
 import DocumentEdit from './routes/DocumentEdit'
 import Proposals from './routes/Proposals'
 import Group from './routes/Group'
+import Discussion from './routes/Discussion'
 import ForgotPassword from './routes/ForgotPassword'
 import ResetPassword from './routes/ResetPassword'
 import NotFound from './routes/NotFound'
@@ -32,6 +33,7 @@ const App = () => {
               <Route path="/project/:projectId/documentation/:docId/edit" element={<DocumentEdit />} />
               <Route path="/proposals" element={<Proposals />} />
               <Route path="/group" element={<Group />} />
+              <Route path="/discussion" element={<Discussion />} />
               <Route path="/moderation" element={<Moderation />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
