@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { NavLink } from "react-router-dom"
 import AppLayout from "../components/Layout/AppLayout"
 import GroupForm from "../components/Groups/GroupForm"
+import GroupChat from "../components/Groups/GroupChat"
 import ConfirmDialog from "../components/Shared/ConfirmDialog"
 import { useAuthProtection } from "../hooks/useAuthProtection"
 import { useAuth } from "../hooks/useAuth"
@@ -382,6 +383,8 @@ const Group = () => {
                     </ul>
                   )}
                 </Card>
+
+                <GroupChat groupId={group.id} />
               </>
             )}
           </>
