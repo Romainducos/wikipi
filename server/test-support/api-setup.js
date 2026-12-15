@@ -57,6 +57,7 @@ export const initializeApiTest = async () => {
   process.env.JWT_EXPIRES_IN ||= "1h";
   process.env.AUTH_RATE_LIMIT = "10000";
   process.env.AVATAR_RATE_LIMIT = "10000";
+  process.env.MESSAGE_RATE_LIMIT = "10000";
 
   const connection = await mysql.createConnection(connectOptions());
   try {

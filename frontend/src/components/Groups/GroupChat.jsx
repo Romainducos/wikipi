@@ -155,6 +155,9 @@ const GroupChat = ({ groupId }) => {
     <section className="card bg-base-100 border border-base-300">
       <div className="card-body gap-4">
         <h2 className="card-title">Discussion</h2>
+        <p className="text-xs text-base-content/60">
+          Les modérateurs et administrateurs peuvent lire cette discussion.
+        </p>
         {error && <div role="alert" className="alert alert-error alert-soft">{error}</div>}
         {hasMore && (
           <button type="button" className="btn btn-sm btn-ghost self-center" onClick={loadPrevious} disabled={busy}>

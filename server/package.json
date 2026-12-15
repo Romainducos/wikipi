@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-concurrency=1",
     "start": "node --watch --env-file=.env index.js",
     "migrate": "node --env-file=.env db/migrate.js",
     "set-superadmin": "node --env-file=.env db/set-superadmin.js"
