@@ -262,3 +262,18 @@ export const deleteMessage = async (groupId, id) => {
   const response = await api.delete(`/api/groups/${groupId}/messages/${id}`)
   return response.data
 }
+
+export const getUnreadCount = async () => {
+  if (USE_MOCK) return { count: 0 }
+
+  const response = await api.get("/api/groups/me/messages/unread-count")
+  return response.data
+}
+
+export const markAsRead = async (groupId, lastReadMessageId) => {
+  if (USE_MOCK) return
+
+  await api.put(`/api/groups/${groupId}/messages/read`, {
+    last_read_message_id: lastReadMessageId,
+  })
+}

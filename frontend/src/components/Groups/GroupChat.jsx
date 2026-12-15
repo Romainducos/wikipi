@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { assetUrl } from "../../api"
 import defaultAvatar from "../../assets/default-user-icon.webp"
 import { useAuth } from "../../hooks/useAuth"
+import { emit, GROUPS_CHANGED } from "../../events"
+import {
+  onRealtimeConnectionChange,
+  REALTIME_EVENTS,
+  subscribeToRealtimeEvent,
+} from "../../realtime"
 import {
   deleteMessage,
   listMessages,
+  markAsRead,
   postMessage,
   updateMessage,
 } from "../../api/groupMessages"
@@ -15,9 +22,17 @@ const MAX_MESSAGE_LENGTH = 2000
 const formatTime = (date) =>
   new Date(date).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
 
+const upsertMessage = (messages, message) => {
+  const byId = new Map(messages.map((item) => [Number(item.id), item]))
+  byId.set(Number(message.id), message)
+  return [...byId.values()].sort((a, b) => a.id - b.id)
+}
+
 const GroupChat = ({ groupId }) => {
   const { user: authUser } = useAuth()
   const currentUserId = authUser?.user?.id
+  const leftGroupRef = useRef(false)
+  const lastMarkedReadId = useRef(null)
   const [messages, setMessages] = useState([])
   const [hasMore, setHasMore] = useState(false)
   const [draft, setDraft] = useState("")
@@ -26,19 +41,22 @@ const GroupChat = ({ groupId }) => {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [isSocketConnected, setIsSocketConnected] = useState(false)
+  const [isVisible, setIsVisible] = useState(document.visibilityState === "visible")
+  const [isGroupLeft, setIsGroupLeft] = useState(false)
 
   const loadLatest = useCallback(async () => {
     try {
       const result = await listMessages(groupId)
-      setMessages((existing) => {
-        const byId = new Map(existing.map((message) => [message.id, message]))
-        result.messages.forEach((message) => byId.set(message.id, message))
-        return [...byId.values()].sort((a, b) => a.id - b.id)
-      })
-      setHasMore(result.has_more)
-      setError(null)
+      if (!leftGroupRef.current) {
+        setMessages((existing) => result.messages.reduce(upsertMessage, existing))
+        setHasMore(result.has_more)
+        setError(null)
+      }
     } catch (err) {
-      setError(err.response?.data?.message || "Erreur lors du chargement des messages")
+      if (!leftGroupRef.current) {
+        setError(err.response?.data?.message || "Erreur lors du chargement des messages")
+      }
     } finally {
       setLoading(false)
     }
@@ -48,45 +66,94 @@ const GroupChat = ({ groupId }) => {
     setMessages([])
     setHasMore(false)
     setLoading(true)
+    leftGroupRef.current = false
+    lastMarkedReadId.current = null
+    setIsGroupLeft(false)
     loadLatest()
   }, [loadLatest])
 
   useEffect(() => {
-    let intervalId
-    const stopRefresh = () => {
-      window.clearInterval(intervalId)
-      intervalId = undefined
-    }
-    const startRefresh = () => {
-      stopRefresh()
-      if (document.visibilityState === "visible") {
-        intervalId = window.setInterval(loadLatest, 5000)
-      }
-    }
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") loadLatest()
-      startRefresh()
-    }
+    return onRealtimeConnectionChange(setIsSocketConnected)
+  }, [])
 
-    startRefresh()
+  useEffect(() => {
+    const onVisibilityChange = () => setIsVisible(document.visibilityState === "visible")
     document.addEventListener("visibilitychange", onVisibilityChange)
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange)
+  }, [])
+
+  useEffect(() => {
+    if (isSocketConnected || !isVisible || isGroupLeft) return undefined
+
+    const intervalId = window.setInterval(loadLatest, 5000)
+    return () => window.clearInterval(intervalId)
+  }, [isGroupLeft, isSocketConnected, isVisible, loadLatest])
+
+  useEffect(() => {
+    const unsubscribeNew = subscribeToRealtimeEvent(REALTIME_EVENTS.MESSAGE_NEW, (message) => {
+      if (Number(message.group_id) !== Number(groupId)) return
+      setMessages((existing) => upsertMessage(existing, message))
+    })
+    const unsubscribeUpdated = subscribeToRealtimeEvent(REALTIME_EVENTS.MESSAGE_UPDATED, (message) => {
+      if (Number(message.group_id) !== Number(groupId)) return
+      setMessages((existing) => existing.map((item) =>
+        Number(item.id) === Number(message.id) ? message : item
+      ))
+    })
+    const unsubscribeDeleted = subscribeToRealtimeEvent(REALTIME_EVENTS.MESSAGE_DELETED, (message) => {
+      if (Number(message.group_id) !== Number(groupId)) return
+      setMessages((existing) => existing.map((item) =>
+        Number(item.id) === Number(message.id)
+          ? { ...item, body: "", deleted: true, can_delete: false }
+          : item
+      ))
+    })
+    const unsubscribeLeft = subscribeToRealtimeEvent(REALTIME_EVENTS.GROUP_LEFT, (event) => {
+      if (Number(event.group_id) !== Number(groupId)) return
+      leftGroupRef.current = true
+      setMessages([])
+      setHasMore(false)
+      setEditingId(null)
+      setIsGroupLeft(true)
+    })
+
     return () => {
-      stopRefresh()
-      document.removeEventListener("visibilitychange", onVisibilityChange)
+      unsubscribeNew()
+      unsubscribeUpdated()
+      unsubscribeDeleted()
+      unsubscribeLeft()
     }
-  }, [loadLatest])
+  }, [groupId])
+
+  const lastReadMessageId = messages.at(-1)?.id
+
+  useEffect(() => {
+    if (!lastReadMessageId || loading || isGroupLeft || !isVisible) return
+    if (Number(lastMarkedReadId.current) === Number(lastReadMessageId)) return
+
+    let active = true
+    markAsRead(groupId, lastReadMessageId)
+      .then(() => {
+        if (!active) return
+        lastMarkedReadId.current = lastReadMessageId
+        emit(GROUPS_CHANGED)
+      })
+      .catch((err) => {
+        if (active) setError(err.response?.data?.message || "Erreur lors de la mise à jour des messages lus")
+      })
+
+    return () => {
+      active = false
+    }
+  }, [groupId, isGroupLeft, isVisible, lastReadMessageId, loading])
 
   const loadPrevious = async () => {
-    if (!messages.length || busy) return
+    if (!messages.length || busy || isGroupLeft) return
     setBusy(true)
     setError(null)
     try {
       const result = await listMessages(groupId, { before: messages[0].id })
-      setMessages((existing) => {
-        const byId = new Map(result.messages.map((message) => [message.id, message]))
-        existing.forEach((message) => byId.set(message.id, message))
-        return [...byId.values()].sort((a, b) => a.id - b.id)
-      })
+      setMessages((existing) => result.messages.reduce(upsertMessage, existing))
       setHasMore(result.has_more)
     } catch (err) {
       setError(err.response?.data?.message || "Erreur lors du chargement des anciens messages")
@@ -104,7 +171,7 @@ const GroupChat = ({ groupId }) => {
     setError(null)
     try {
       const { message } = await postMessage(groupId, body)
-      setMessages((existing) => [...existing.filter((item) => item.id !== message.id), message].sort((a, b) => a.id - b.id))
+      setMessages((existing) => upsertMessage(existing, message))
       setDraft("")
     } catch (err) {
       setError(err.response?.data?.message || "Erreur lors de l'envoi du message")
@@ -159,6 +226,10 @@ const GroupChat = ({ groupId }) => {
           Les modérateurs et administrateurs peuvent lire cette discussion.
         </p>
         {error && <div role="alert" className="alert alert-error alert-soft">{error}</div>}
+        {isGroupLeft ? (
+          <p>Vous ne faites plus partie de ce groupe</p>
+        ) : (
+          <>
         {hasMore && (
           <button type="button" className="btn btn-sm btn-ghost self-center" onClick={loadPrevious} disabled={busy}>
             Charger les messages précédents
@@ -266,6 +337,8 @@ const GroupChat = ({ groupId }) => {
             </button>
           </div>
         </form>
+          </>
+        )}
       </div>
     </section>
   )

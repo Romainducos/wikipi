@@ -6,10 +6,12 @@ import { useAuth } from '../../hooks/useAuth'
 import { api, assetUrl } from '../../api'
 import { subscribe, PROPOSALS_CHANGED, GROUPS_CHANGED } from '../../events'
 import { isAdminRole, isModeratorOrAdminRole, ROLE_LABELS } from '../../roles'
+import { getUnreadCount } from '../../api/groupMessages'
+import { disconnectRealtime, REALTIME_EVENTS, subscribeToRealtimeEvent } from '../../realtime'
 
 // Compteurs de la navbar : propositions à relire et invitations reçues
-const useNotificationCounts = (enabled) => {
-  const [counts, setCounts] = useState({ proposals: 0, invitations: 0 })
+const useNotificationCounts = (enabled, currentUserId) => {
+  const [counts, setCounts] = useState({ proposals: 0, invitations: 0, unread: 0 })
   const { pathname } = useLocation()
 
   useEffect(() => {
@@ -18,29 +20,40 @@ const useNotificationCounts = (enabled) => {
       Promise.all([
         api.get('/api/proposals/to-review/count'),
         api.get('/api/groups/me/invitations/count'),
+        getUnreadCount(),
       ])
-        .then(([proposals, invitations]) => setCounts({
+        .then(([proposals, invitations, unread]) => setCounts({
           proposals: proposals.data.count,
           invitations: invitations.data.count,
+          unread: unread.count,
         }))
         .catch(() => {})
     }
     refresh()
     const unsubscribeProposals = subscribe(PROPOSALS_CHANGED, refresh)
     const unsubscribeGroups = subscribe(GROUPS_CHANGED, refresh)
+    const unsubscribeMessages = subscribeToRealtimeEvent(REALTIME_EVENTS.MESSAGE_NEW, (message) => {
+      if (Number(message.author?.id) !== Number(currentUserId)) refresh()
+    })
     return () => {
       unsubscribeProposals()
       unsubscribeGroups()
+      unsubscribeMessages()
     }
-  }, [enabled, pathname])
+  }, [currentUserId, enabled, pathname])
 
   return counts
 }
 
 const Navbar = () => {
   const { user: authUser, logout } = useAuth()
-  const { proposals: proposalsCount, invitations: invitationsCount } = useNotificationCounts(!!authUser)
-  const totalCount = proposalsCount + invitationsCount
+  const { proposals: proposalsCount, invitations: invitationsCount, unread: unreadCount } =
+    useNotificationCounts(!!authUser, authUser?.user?.id)
+  const totalCount = proposalsCount + invitationsCount + unreadCount
+  const handleLogout = () => {
+    disconnectRealtime()
+    logout()
+  }
 
   return (
     <div className="navbar fixed top-0 left-0 w-full z-50 bg-base-100 px-6 py-4 flex justify-between border-b-1 border-base-300">
@@ -86,6 +99,7 @@ const Navbar = () => {
               <NavLink to="/group">
                 {authUser?.user.group_name ? `Groupe ${authUser.user.group_name}` : 'Mon groupe'}
                 {invitationsCount > 0 && <span className="badge badge-primary badge-sm">{invitationsCount}</span>}
+                {unreadCount > 0 && <span className="badge badge-primary badge-sm">{unreadCount}</span>}
               </NavLink>
             </li>
             <li>
@@ -95,7 +109,7 @@ const Navbar = () => {
               </NavLink>
             </li>
             <li><NavLink to="/settings">Settings</NavLink></li>
-            <li ><button onClick={logout}>Log out</button></li>
+            <li ><button onClick={handleLogout}>Log out</button></li>
           </ul>
         </div>
       </div>
