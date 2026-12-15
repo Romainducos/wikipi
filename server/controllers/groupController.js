@@ -1,5 +1,16 @@
 import { pool } from "../lib/db.js";
 import { canManageGroup, isAdminRole } from "../lib/access.js";
+import { removeUserFromGroup } from "../lib/realtime.js";
+
+// Sort du temps réel les membres qui ne font plus partie du groupe.
+// Une erreur ici ne doit pas faire échouer la requête déjà traitée.
+const notifyGroupLeft = (userIds, groupId) => {
+  for (const userId of userIds) {
+    removeUserFromGroup(userId, groupId).catch((error) =>
+      console.error("Erreur temps réel:", error)
+    );
+  }
+};
 
 const getMembers = async (groupId) => {
   const [members] = await pool.query(
@@ -181,6 +192,12 @@ export const deleteGroup = async (req, res) => {
 
   const connection = await pool.getConnection();
   try {
+    // Membres à prévenir une fois le groupe supprimé
+    const [members] = await connection.query(
+      "SELECT user_id FROM group_members WHERE group_id = ?",
+      [groupId]
+    );
+
     await connection.beginTransaction();
     // Les projets partagés avec le groupe redeviennent privés (visibles par leur créateur)
     await connection.query(
@@ -194,6 +211,7 @@ export const deleteGroup = async (req, res) => {
       return res.status(404).json({ message: "Groupe introuvable" });
     }
     res.status(200).json({ message: "Groupe supprimé" });
+    notifyGroupLeft(members.map((member) => member.user_id), groupId);
   } catch (error) {
     await connection.rollback();
     serverError(res, "Erreur suppression groupe:", error);
@@ -371,6 +389,7 @@ export const removeMember = async (req, res) => {
 
     await pool.query("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", [groupId, userId]);
     res.status(200).json({ message: leaving ? "Vous avez quitté le groupe" : "Membre retiré du groupe" });
+    notifyGroupLeft([userId], groupId);
   } catch (error) {
     serverError(res, "Erreur retrait membre:", error);
   }

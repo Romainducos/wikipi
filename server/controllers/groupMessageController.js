@@ -5,13 +5,15 @@ import {
   canPostGroupMessage,
   canReadGroupMessages,
 } from "../lib/access.js";
+import { emitMessageDeleted, emitMessageNew, emitMessageUpdated } from "../lib/realtime.js";
 
 const serverError = (res, label, error) => {
   console.error(label, error);
   res.status(500).json({ message: "Erreur serveur" });
 };
 
-const toMessageJson = (row, user) => ({
+// Exportée pour le temps réel : can_delete est recalculé pour chaque destinataire
+export const toMessageJson = (row, user) => ({
   id: row.id,
   group_id: row.group_id,
   author:
@@ -101,8 +103,10 @@ export const postMessage = async (req, res) => {
       "INSERT INTO group_messages (group_id, author_id, body) VALUES (?, ?, ?)",
       [groupId, req.user.id, req.body.body]
     );
-    const message = await messageJson(groupId, result.insertId, req.user);
-    res.status(201).json({ message });
+    const row = await getMessage(groupId, result.insertId);
+    res.status(201).json({ message: toMessageJson(row, req.user) });
+    // Après la réponse : une erreur d'envoi temps réel ne fait pas échouer l'API
+    emitMessageNew(groupId, row).catch((error) => console.error("Erreur temps réel:", error));
   } catch (error) {
     serverError(res, "Erreur envoi du message:", error);
   }
@@ -128,7 +132,9 @@ export const updateMessage = async (req, res) => {
       "UPDATE group_messages SET body = ?, edited_at = NOW() WHERE id = ? AND group_id = ?",
       [req.body.body, messageId, groupId]
     );
-    res.status(200).json({ message: await messageJson(groupId, messageId, req.user) });
+    const row = await getMessage(groupId, messageId);
+    res.status(200).json({ message: toMessageJson(row, req.user) });
+    emitMessageUpdated(groupId, row).catch((error) => console.error("Erreur temps réel:", error));
   } catch (error) {
     serverError(res, "Erreur modification du message:", error);
   }
@@ -155,6 +161,7 @@ export const deleteMessage = async (req, res) => {
       [req.user.id, messageId, groupId]
     );
     res.status(200).json({ message: await messageJson(groupId, messageId, req.user) });
+    emitMessageDeleted(groupId, messageId);
   } catch (error) {
     serverError(res, "Erreur suppression du message:", error);
   }

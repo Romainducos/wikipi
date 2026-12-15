@@ -1,4 +1,6 @@
+import { createServer } from "node:http";
 import app from "./app.js";
+import { attachRealtime } from "./lib/realtime.js";
 
 const requiredEnv = [
   "PORT",
@@ -14,6 +16,10 @@ if (missingEnv.length > 0) {
   process.exit(1);
 }
 
-app.listen(process.env.PORT, () => {
+// Un seul serveur HTTP pour l'API et Socket.io (même port)
+const httpServer = createServer(app);
+attachRealtime(httpServer);
+
+httpServer.listen(process.env.PORT, () => {
   console.log("Server is running");
 });

@@ -23,6 +23,10 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.4.0",
     "mysql2": "^3.15.3",
-    "nodemailer": "^10.0.15"
+    "nodemailer": "^10.0.15",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
   }
 }
