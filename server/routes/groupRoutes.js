@@ -24,6 +24,10 @@ import {
   updateMessage,
   deleteMessage,
 } from "../controllers/groupMessageController.js";
+import {
+  getUnreadCount,
+  markAsRead,
+} from "../controllers/groupMessageReadController.js";
 
 const router = express.Router();
 
@@ -36,6 +40,7 @@ router.param("messageId", validateIdParam);
 // Mon groupe et mes invitations
 router.get("/me", getMyGroup);
 router.get("/me/invitations/count", countMyInvitations);
+router.get("/me/messages/unread-count", getUnreadCount);
 router.post("/invitations/:invitationId/accept", acceptInvitation);
 router.post("/invitations/:invitationId/decline", declineInvitation);
 
@@ -48,6 +53,7 @@ router.post("/:id/invitations", inviteMember);
 router.delete("/:id/invitations/:invitationId", cancelInvitation);
 router.put("/:id/members/:userId", updateMemberRole);
 router.delete("/:id/members/:userId", removeMember);
+router.put("/:id/messages/read", markAsRead);
 router.get("/:id/messages", listMessages);
 router.post("/:id/messages", groupMessageLimiter, validateGroupMessage, postMessage);
 router.put("/:id/messages/:messageId", validateGroupMessage, updateMessage);
