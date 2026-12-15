@@ -46,7 +46,7 @@ Pour chaque règle, une matrice « qui → attendu » :
 ## Hors périmètre (plus tard)
 
 - Tests d'API de bout en bout (Express + base de test `wikipi_claude_test`) : utiles, mais il faut une base dédiée et un jeu de données. À faire dans un second temps.
-- CI GitHub Actions qui lance `npm test` à chaque push.
+- ~~CI GitHub Actions qui lance `npm test` à chaque push.~~ Fait sur `feature/ci` (`.github/workflows/tests.yml`).
 
 ## Vérification
 
