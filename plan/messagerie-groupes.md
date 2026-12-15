@@ -52,7 +52,7 @@ CREATE TABLE `group_messages` (
 
 - **Suppression logique** (`deleted_at`) : la modération garde une trace, et le fil affiche « Message supprimé » au lieu d'un trou.
 - `utf8mb4` : obligatoire pour les emojis.
-- Mettre à jour `server/db/schema.sql` en même temps.
+- Ne pas toucher à `server/db/schema.sql` : c'est la base de départ (3 tables), `db/migrate.js` le joue sur une base vide puis applique toutes les migrations. Y ajouter la table ferait planter une base neuve (la clé étrangère vers `user_groups`, créée par la migration 002, n'existe pas encore).
 
 V2 seulement, dans une migration `007_group_message_reads.sql` :
 
@@ -175,7 +175,7 @@ Tests dans `access.test.js`, avec les utilisateurs types déjà définis (`owner
 
 | Qui | Branche (depuis `develop`) | Contenu | Dépend de |
 |---|---|---|---|
-| Romain | `feature/messages-contrat` | Migration 006 + `schema.sql`, règles `access.js` + tests, ce plan à jour | décisions 0 |
+| Romain | `feature/messages-contrat` | Migration 006, règles `access.js` + tests, ce plan à jour | décisions 0 |
 | Dev 2 | `feature/messages-api` | Section 3 | contrat mergé |
 | Dev 3 | `feature/messages-ui` | Section 4 (données en dur, puis API) | contrat mergé (pas l'API pour commencer) |
 | Dev 4 | `feature/messages-realtime` | Section 5 | API mergée |
